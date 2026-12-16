@@ -1,0 +1,10 @@
+{
+  "appId": "com.meudiabetes.app",
+  "appName": "Meu diabetes",
+  "webDir": "www",
+  "plugins": {
+    "LocalNotifications": {
+      "iconColor": "#0b8f8c"
+    }
+  }
+}
