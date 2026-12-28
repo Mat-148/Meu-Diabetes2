@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<title>Meu diabetes</title>
+<title>Glucare</title>
 <meta name="claude:search" content="Aplicativo de controle de diabetes com barra de navegação inferior. Início para registrar glicemia, carboidratos e o momento (antes de comer, depois, antes de dormir), com cálculo de insulina usando meta, FSI e RIC; lembretes; chat com IA leve offline que soma carboidratos; e configurações de dosagem.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script>try{var t=JSON.parse(localStorage.getItem("dm-tema"));var m=t&&(t.mode==="dark"||t.mode==="light")?t.mode:(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.setAttribute("data-theme",m)}catch(e){}</script>
@@ -840,6 +840,37 @@ $("mine").addEventListener("click",function(e){var b=e.target.closest("[data-rm]
 /* ---------- IA: conversa ---------- */
 function rebuild(){Carbo.build(mine.map(function(m,i){return {id:"m"+i,n:m.n,al:m.n,c:m.c,d:"porcao",m:{porcao:m.g,unidade:m.g},note:"Alimento adicionado por você."}}));renderMine()}
 var MOMRX=[["corr",/(?:so|somente|apenas)?\s*(?:so\s+)?correcao|corrigir a glicemia|so corrigir|apenas corrigir|modo correcao|so\s+vou\s+corrigir/],["bed",/(?:antes\s+de\s+(?:dormir|deitar)|na\s+hora\s+de\s+dormir|ao\s+deitar|pra\s+dormir|para\s+dormir)/],["after",/(?:depois|apos|pos)\s+(?:de\s+|da\s+|do\s+)?(?:comer|comi|refeicao|almoco|almocar|jantar|janta|cafe|lanche|alimentar|alimentacao)/],["before",/antes\s+(?:de\s+|da\s+|do\s+)?(?:comer|refeicao|almoco|almocar|jantar|janta|cafe|lanche|alimentar|alimentacao)/]];
+var topico=null;
+function pick(a){return a[Math.floor(Math.random()*a.length)]}
+function resumo(dias){var lim=Date.now()-dias*864e5,l=recs.filter(function(r){return r.at>=lim&&r.glic!=null});
+if(!l.length)return "Ainda não tenho glicemias registradas nesse período. Me diga a de agora e toque em Registrar.";
+var soma=0,baixas=0,altas=0;l.forEach(function(r){soma+=r.glic;if(r.glic<70)baixas++;if(r.glic>180)altas++});
+return "Foram "+l.length+" medições, média de "+Math.round(soma/l.length)+" mg/dL, "+baixas+" abaixo de 70 e "+altas+" acima de 180."+(baixas?" Vale contar as baixas para sua equipe de saúde.":"")}
+var HIPO="Faça agora: coma ou beba 15 g de açúcar rápido (150 ml de suco ou refrigerante comum, ou 1 colher de sopa de açúcar em água). Meça de novo em 15 minutos e repita se continuar abaixo de 70. Não aplique insulina rápida agora. Se a pessoa desmaiar ou não conseguir engolir, não dê nada pela boca e ligue 192.";
+function smartReply(n){
+var x=n.replace(/[?!.]+/g," ").replace(/\s+/g," ").trim(),ant=topico;topico=null;
+if(/quero morrer|me matar|suicid|nao quero mais viver|tirar (a )?minha (propria )?vida|tomar (toda|muita) (a )?insulina/.test(x))return "Sinto muito que esteja doendo tanto. Quero que você fique em segurança. Ligue agora para o CVV no 188 (gratuito, 24 horas). Se há risco imediato, ligue 192. Chame alguém para ficar com você e deixe a insulina com essa pessoa. Você está com pensamentos de se machucar agora?";
+if(/desmai|convuls|inconsciente|nao acorda/.test(x))return "Isso é emergência: ligue 192 (SAMU) agora. Não dê comida nem bebida a quem está desacordado. Deite a pessoa de lado. Se houver glucagon e alguém souber usar, aplique.";
+if(/trem(endo|or|ula|ulo)|suando frio|suor frio|tont[oa]|tontura|visao embacada|hipoglicemia|glicemia (esta )?baixa/.test(x)){topico="hipo";return "Isso pode ser glicemia baixa. Se puder, meça agora. Se não der para medir, trate como baixa. "+HIPO}
+if(/muita sede|urinando muito|xixi toda hora|halito de fruta|vomitando|cetona/.test(x))return "Esses sinais podem indicar glicemia muito alta. Meça a glicemia e as cetonas e beba água. Com vômito, dor na barriga, respiração difícil, sonolência ou cetonas altas, vá ao pronto-socorro ou ligue 192.";
+if(ant==="hipo"&&/melhor|passou|sim\b/.test(x))return "Que bom. Meça de novo para confirmar que passou de 70 e, se a próxima refeição demorar, faça um lanche. Anote o que aconteceu para contar à sua equipe.";
+if(ant==="hipo"&&/^nao|piorou|continua|ainda/.test(x)){topico="hipo";return "Então repita os 15 g e meça em 15 minutos. Avise alguém perto de você. Se não melhorar ou piorar, ligue 192."}
+if(ant==="humor"&&/^(sim|quero|pode|claro)/.test(x))return "Pode falar. O que tem sido mais difícil: as medições, a comida, a insulina ou outra coisa?";
+if(/cansad[oa]|desanimad|triste|ansios|estressad|dificil|nao aguento|frustrad|com medo/.test(x)){topico="humor";return "Sinto muito. Cuidar de diabetes todo dia cansa de verdade, e um número fora da meta não é fracasso seu. Quer me contar o que está pesando? Se ficar pesado demais, o CVV atende no 188."}
+var q=x.match(/^(?:quanto|quantos) (?:de )?(?:carboidratos?|carbo) (?:tem|ha) (?:em |no |na |num |numa )?(.+)$/);
+if(q){var r=Carbo.calc(q[1],{}),a=r.items.filter(function(i){return i.f});if(a.length)return a.map(function(i){return i.f.n+": cerca de "+fs(i.carb)+" g em "+Math.round(i.a.g)+" g ou ml"}).join(". ")+". Não somei à refeição. Se for comer, é só escrever o alimento.";return "Não encontrei esse alimento. Você pode cadastrá-lo em Configurações."}
+if(/(como (foi|esta|estao|anda)|resumo|media|historico).*(semana|7 dias|glicemias)/.test(x))return resumo(7);
+if(/(como (foi|esta)|resumo|media).*(hoje|meu dia)/.test(x)){var d=new Date();d.setHours(0,0,0,0);return resumo((Date.now()-d.getTime())/864e5)}
+if(/ultim[ao] (glicemia|medicao|registro)/.test(x)){var u=recs[recs.length-1];return u?"Último registro: "+new Date(u.at).toLocaleString("pt-BR")+(u.glic!=null?", glicemia "+u.glic+" mg/dL":"")+(u.carbs?", "+fs(u.carbs)+" g de carboidratos":"")+".":"Você ainda não tem registros."}
+if(/exercicio|academia|caminhada|correr|treino/.test(x))return "Exercício costuma baixar a glicemia, às vezes horas depois. Meça antes e depois, leve um açúcar rápido e combine com sua equipe se precisa ajustar comida ou insulina.";
+if(/o que (posso|devo) comer|dica de (comida|lanche|alimentacao)/.test(x))return pick(["Uma ideia: iogurte natural com aveia e morango.","Uma ideia: ovo mexido com uma fatia de pão integral.","Uma ideia de prato: metade salada e legumes, um quarto proteína, um quarto arroz e feijão."])+" Se escrever o que vai comer, eu conto os carboidratos.";
+if(/^(estou|to) (bem|otim[oa])$|^tudo (bem|otimo|certo)$/.test(x))return pick(["Que bom! Já mediu a glicemia hoje?","Fico feliz. Quer ver o resumo da semana?"]);
+if(/^(estou|to) (mal|ruim)|passando mal/.test(x)){topico="hipo";return "Sinto muito. Meça a glicemia agora e me diga o número. O que você está sentindo? Se for algo forte, como falta de ar, dor no peito ou confusão, ligue 192."}
+return null}
+function conversa(n){
+if(/\d/.test(n)||!/\?|\b(voce|eu|estou|to|porque|como|acho|queria|sabe|pode)\b/.test(n))return null;
+if(Carbo.calc(n,{}).items.some(function(i){return i.f}))return null;
+return "Essa eu ainda não sei responder. Posso contar carboidratos, calcular a dose, resumir sua semana, falar de hipoglicemia e exercício, ou só ouvir como você está."}
 function chatIntent(n){
 if(/^\s*(oi+|ola|opa|eae|e ai|e ae|bom dia|boa tarde|boa noite|hey|oin|fala|salve)\s*[.!]*\s*$/.test(n))
 return "Oi! Pode me contar o que vai comer ou comeu, sua glicemia, o momento (antes de comer, depois, antes de dormir ou só correção), ou perguntar a dose de insulina.";
@@ -855,7 +886,7 @@ return null}
 function parseTurn(raw){
 var n=Carbo.norm(raw),t={id:nid(),raw:raw,foods:"",over:{},notes:[],ask:null};
 if(/^\s*(?:nova refeicao|limpar(?: tudo)?|zerar|recomecar|comecar de novo|apagar tudo)\s*[.!]*\s*$/.test(n)){t.reset=true;return t}
-var ci=chatIntent(n);if(ci){t.chat=ci;return t}
+var ci=smartReply(n)||chatIntent(n)||conversa(n);if(ci){t.chat=ci;return t}
 var gm=n.match(/(?:glicemia|glicose|dextro|hgt)(?:\s+(?:esta|ta|foi|deu|marcou|de|em|com|e))*\s*[:=-]?\s*(\d{2,3})(?!\d)(?!\s*(?:g|gr|grama|gramas|ml)\b)/)||n.match(/(\d{2,3})\s*(?:mg\s*\/?\s*dl|de\s+(?:glicemia|glicose))/);
 if(gm){var gv=+gm[1];n=n.replace(gm[0]," ");
 if(gv>=20&&gv<=600){S.glic=gv;saveS();var nt="Anotei sua glicemia: "+gv+" mg/dL.";
@@ -1011,12 +1042,12 @@ return NA.checkPermissions().catch(function(){return {notifications:"denied"}}).
 function renderGate(){var a=$("pn");a.textContent=okTxt(perm.notif);a.className=perm.notif==="granted"?"ok":"no"}
 function syncNative(){
 if(!NA)return Promise.resolve();
-var list=rem.filter(function(r){return r.id}).map(function(r){var p=String(r.t).split(":");return {id:r.id,hour:+p[0],minute:+p[1],title:"Meu diabetes",body:r.n,on:!!r.on}});
+var list=rem.filter(function(r){return r.id}).map(function(r){var p=String(r.t).split(":");return {id:r.id,hour:+p[0],minute:+p[1],title:"Glucare",body:r.n,on:!!r.on}});
 return NA.schedule({reminders:list}).catch(function(){toast("Não consegui agendar os alarmes")})}
 function askPerms(){if(!NA)return;
 NA.requestPermissions().catch(function(){}).then(checkPerms).then(function(){
 if(permsOk()){$("gate").hidden=true;toast("Alarme ativado ✓")}
-else{$("ghelp").textContent="Se a janela não abrir, vá em Configurações do Android › Apps › Meu diabetes › Notificações e ative."}
+else{$("ghelp").textContent="Se a janela não abrir, vá em Configurações do Android › Apps › Glucare › Notificações e ative."}
 syncNative()})}
 $("gallow").addEventListener("click",askPerms);
 $("pgrant").addEventListener("click",askPerms);
